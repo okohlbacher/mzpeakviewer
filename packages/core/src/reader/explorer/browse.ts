@@ -255,6 +255,8 @@ export async function extractChromatogram(
 }
 
 /** List + read stored chromatograms (e.g. the TIC the converter wrote). */
+const TIME_ARRAY = "MS:1000595";
+
 export async function getStoredChromatogram(
   reader: Reader,
   index: number,
@@ -270,8 +272,12 @@ export async function getStoredChromatogram(
   if (!t || !inten) return null;
   // Drop non-finite pairs and sort by time (clicking maps time → nearest spectrum).
   const clean = sanitizePairs(Float64Array.from(t), Float32Array.from(inten));
-  // Stored chromatogram time axis is file MINUTES → wire SECONDS (wire.ts contract).
-  const timeSec = clean.x.map((v) => v * 60);
+  // Wire time is SECONDS (wire.ts contract). The time array keeps its source unit, declared in
+  // the array index (mzdata/the reference writer pass mzML chromatogram units through): minutes
+  // (UO:0000031, the spec default when none is stated), seconds or milliseconds.
+  const unit = reader._chromatogramDataReader?.arrayIndex?.entries.find((e) => e.arrayTypeCURIE === TIME_ARRAY)?.unitCURIE;
+  const toSec = unit === "UO:0000010" ? 1 : unit === "UO:0000028" ? 1e-3 : 60;
+  const timeSec = clean.x.map((v) => v * toSec);
   return { index, id: String(chrom.id), time: timeSec, intensity: clean.y };
 }
 

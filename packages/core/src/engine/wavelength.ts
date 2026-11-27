@@ -20,9 +20,8 @@ import type { Reader } from "../reader/openUrl";
 // ── CV accessions (PSI-MS) ────────────────────────────────────────────────────
 // Array unit CURIEs we know how to label:
 const UNIT_COUNTS = "MS:1000131"; // number of detector counts → "counts"
-// Absorbance unit terms (UO:0000269 = "absorbance unit"; MS absorbance term as fallback).
-const UNIT_ABSORBANCE_UO = "UO:0000269";
-const UNIT_ABSORBANCE_MS = "MS:1000814"; // absorbance (some writers tag the array with this)
+const UNIT_ABSORBANCE_UO = "UO:0000269"; // absorbance unit
+const UNIT_COUNTS_PER_SECOND = "MS:1000814"; // counts per second (mzdata Unit::CountsPerSecond)
 // λmax metadata term.
 const LAMBDA_MAX_ACC = "MS:1003812";
 // Observed wavelength range terms: lowest / highest observed wavelength.
@@ -97,7 +96,8 @@ export function resolveIntensityUnit(intensityKey: string, unitCurieFromMeta?: s
   const fromName = unitCurieFromKey(intensityKey);
   const curie = fromName ?? unitCurieFromMeta ?? null;
   if (curie === UNIT_COUNTS) return "counts";
-  if (curie === UNIT_ABSORBANCE_UO || curie === UNIT_ABSORBANCE_MS) return "AU";
+  if (curie === UNIT_ABSORBANCE_UO) return "AU";
+  if (curie === UNIT_COUNTS_PER_SECOND) return "counts/s";
   return "Intensity";
 }
 
@@ -164,7 +164,7 @@ function readIntensityUnitCurie(rec: RawWavelengthSpectrum): string | null {
   // Absorbance/counts terms carry the unit on the array param; try the absorbance terms
   // and the counts term, returning the CURIE of whichever has a unit.
   const p =
-    rec.getParamByAccession?.(UNIT_ABSORBANCE_MS) ??
+    rec.getParamByAccession?.(UNIT_COUNTS_PER_SECOND) ??
     rec.getParamByAccession?.(UNIT_ABSORBANCE_UO) ??
     rec.getParamByAccession?.(UNIT_COUNTS);
   if (p && typeof p.unit === "string") return p.unit;

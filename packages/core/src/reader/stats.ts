@@ -3,6 +3,7 @@
 // Stays inside the reader boundary: only imports the opaque Reader type and
 // plain-value helpers from the same folder. No Apache Arrow, mzpeakts types, or
 // bigint cross the module boundary.
+import { IMS_POS_X_COLS, IMS_POS_Y_COLS } from "./scanCoords";
 import type { Reader } from "./openUrl";
 import type {
   Capabilities,
@@ -18,15 +19,8 @@ import type {
 // mzRange / msLevels / representationCounts via the faster columnar `scanSpectra`.
 // computeStats below is now O(1).
 
-// IMS:1000050 = position x; IMS:1000051 = position y (imaging-mzpeak-spec v0.3).
-// Promoted column names in the scan table (authoritative path).
-// Nested (legacy) and flat (`opt_`-prefixed, metadata-refactor) promoted-column names.
-const IMS_POS_COLS = [
-  "IMS_1000050_position_x",
-  "IMS_1000051_position_y",
-  "opt_IMS_1000050_position_x",
-  "opt_IMS_1000051_position_y",
-];
+// Promoted position column names in the scan table (spec, nested, flat `opt_`) — one list, in scanCoords.ts.
+const IMS_POS_COLS = [...IMS_POS_X_COLS, ...IMS_POS_Y_COLS];
 // Accession strings (for fallback CV-param probing).
 const IMS_POS_X_ACC = "IMS:1000050";
 const IMS_POS_Y_ACC = "IMS:1000051";
@@ -141,7 +135,8 @@ export function computeCapabilities(
         arrayTypeCURIE?: string;
       };
       if (entry.bufferFormat) bufferFormats.add(String(entry.bufferFormat));
-      if (entry.arrayTypeCURIE) encodingCuries.add(String(entry.arrayTypeCURIE));
+      // MS:1003870 is the spec's "index array" key column, not a signal array.
+      if (entry.arrayTypeCURIE && entry.arrayTypeCURIE !== "MS:1003870") encodingCuries.add(String(entry.arrayTypeCURIE));
     }
   }
 

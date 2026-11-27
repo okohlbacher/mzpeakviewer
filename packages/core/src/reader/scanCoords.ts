@@ -8,6 +8,7 @@
 // with `Number()` INSIDE this file so only plain `number` crosses upward.
 // Imports only the opaque Reader type from this folder.
 import type { Reader } from "./openUrl";
+import { asObj, indexMeta } from "../engine/store";
 
 // ── CV accession constants ────────────────────────────────────────────────────
 
@@ -17,8 +18,9 @@ import type { Reader } from "./openUrl";
 // layout prefixes optional columns with `opt_`. Try both — otherwise the fast vectorized read
 // misses and coordinate extraction falls back to a per-scan CV-param/id parse that is
 // O(pixel-count) with a huge constant (a 34,840-pixel file took 377s → past the viewer timeout).
-const IMS_POS_X_COLS = ["IMS_1000050_position_x", "opt_IMS_1000050_position_x"];
-const IMS_POS_Y_COLS = ["IMS_1000051_position_y", "opt_IMS_1000051_position_y"];
+// The spec (profiles/imaging.md) names them plainly `position_x` / `position_y`.
+export const IMS_POS_X_COLS = ["position_x", "IMS_1000050_position_x", "opt_IMS_1000050_position_x"];
+export const IMS_POS_Y_COLS = ["position_y", "IMS_1000051_position_y", "opt_IMS_1000051_position_y"];
 // Accession strings (for fallback CV-param probing).
 const IMS_POS_X_ACC = "IMS:1000050";
 const IMS_POS_Y_ACC = "IMS:1000051";
@@ -298,13 +300,8 @@ function fromDiscoveryBlock(reader: Reader): GridGeometry | null {
   };
 }
 
-/**
- * Geometry from the raw `run` keyValueMetadata JSON `parameters` (the vendored
- * MSRun.fromJSON drops `parameters`, so we read the raw JSON ourselves). Pulls
- * IMS:1000042/43 (extent) + IMS:1000046/47 (pixel size) by
- * accession. coordinate_base is not carried here → defaults to 1.
- */
-function fromRunParams(reader: Reader): GridGeometry | null {
+/** A Parquet key-value metadata entry of the spectrum metadata facet, parsed, or null. */
+function parquetKv(reader: Reader, key: string): unknown {
   const handle = (
     reader as unknown as {
       spectrumMetadata?: {
@@ -318,32 +315,42 @@ function fromRunParams(reader: Reader): GridGeometry | null {
       };
     }
   ).spectrumMetadata?.handle;
-
-  let runRaw: string | null | undefined;
   try {
-    runRaw = handle?.metadata?.()?.fileMetadata?.()?.keyValueMetadata?.()?.get?.("run");
+    const raw = handle?.metadata?.()?.fileMetadata?.()?.keyValueMetadata?.()?.get?.(key);
+    return typeof raw === "string" ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
-  if (!runRaw || typeof runRaw !== "string") return null;
+}
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(runRaw);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== "object") return null;
-
-  const params = (parsed as Record<string, unknown>)["parameters"];
-  if (!Array.isArray(params)) return null;
+/**
+ * Geometry from CV parameters by accession — IMS:1000042/43 (extent), IMS:1000046/47 (pixel
+ * size, µm). The spec puts them in ONE `scan_settings_list` entry (profiles/imaging.md); older
+ * writers used the `run` parameters, and file-level metadata moved from the Parquet key-value
+ * store into `mzpeak_index.json` → `metadata`. Look in all four places, index first.
+ * coordinate_base is not carried here → defaults to 1.
+ */
+function fromRunParams(reader: Reader): GridGeometry | null {
+  const meta = indexMeta(reader);
+  const paramLists = (v: unknown): unknown[][] => {
+    const o = asObj(v);
+    if (Array.isArray(v)) return v.flatMap(paramLists); // scan_settings_list: [{parameters: [...]}, ...]
+    return o && Array.isArray(o["parameters"]) ? [o["parameters"] as unknown[]] : [];
+  };
+  const params = [
+    ...paramLists(meta["scan_settings_list"]),
+    ...paramLists(meta["run"]),
+    ...paramLists(parquetKv(reader, "scan_settings_list")),
+    ...paramLists(parquetKv(reader, "run")),
+  ].flat();
+  if (params.length === 0) return null;
 
   const byAcc = new Map<string, number>();
   for (const p of params) {
     if (!p || typeof p !== "object") continue;
     const acc = (p as Record<string, unknown>)["accession"];
     const val = toCoordNumber((p as Record<string, unknown>)["value"]);
-    if (typeof acc === "string" && val !== null) byAcc.set(acc, val);
+    if (typeof acc === "string" && val !== null && !byAcc.has(acc)) byAcc.set(acc, val);
   }
 
   const px = byAcc.get(IMS_PIXELS_X_ACC);
@@ -368,7 +375,7 @@ function fromRunParams(reader: Reader): GridGeometry | null {
  * Read run-level grid geometry, source order:
  *   (a) metadata.imaging discovery block (the only run-level source the vendored
  *       reader reliably surfaces) — WINS when present;
- *   (b) raw `run` JSON `parameters` by accession;
+ *   (b) CV parameters by accession: scan_settings_list / run, index metadata or Parquet KV;
  *   (c) null (caller falls back to derived max-coordinate above the boundary).
  */
 export function readGridGeometry(reader: Reader): GridGeometry | null {

@@ -145,6 +145,10 @@ export function engineChromatogramList(reader: Reader): ChromatogramInfo[] {
     const polRaw = promoted[POLARITY_ACC] ?? paramVal("MS:1000465");
     const typeRaw =
       promoted[CHROM_TYPE_ACC] ??
+      promoted["chromatogram_type"] ??
+      // The reference reader stores the type as a MS:1000626 "chromatogram type" param whose
+      // VALUE is the type's CURIE.
+      paramVal("MS:1000626") ??
       // chromatogram type is itself a term param (e.g. accession MS:1000235 "total ion
       // current chromatogram" with no value) — surface the accession as the type.
       (rec.params as { accession?: unknown; value?: unknown }[] | undefined)?.find((q) =>
