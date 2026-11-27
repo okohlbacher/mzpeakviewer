@@ -1,144 +1,87 @@
-# mzpeakviewer — Handoff Package
+# mzpeakviewer — Handoff
 
-> **Start here.** This repository is the **unified mzPeak viewer** — the merge of
-> **mzPeakIV** (imaging/MSI) and **mzPeakExplorer** (general explorer) into one app
-> where the imaging layer activates only for imaging files. A fresh checkout contains
-> the working codebase plus everything that produced it: the roadmap, the GSD harness,
-> the adversarial-review process, the validated tech stack, the source-app
-> architecture, and both projects' backlogs.
+> Unified mzPeak viewer (merge of mzPeakIV + mzPeakExplorer; imaging layer only for imaging
+> files). Monorepo: `app/` (React shell + Tauri desktop), `packages/core` (Web Worker engine),
+> `packages/ui-kit`, `packages/contracts`, vendored reader `vendor/mzpeakts` (git submodule).
+> Older planning/orientation docs: `.planning/` (PROJECT, ROADMAP, STACK, BACKLOG), `CLAUDE.md`.
 
-**Status (2026-06-14, HEAD `5175c0c`):** Building — **Phases 0–5 complete**; the app
-runs end-to-end in a browser and is preview-deployed on `gh-pages`. 180 unit + 15
-Playwright e2e green; typecheck + build clean across all four workspaces. Phase 6
-(safety harness + single deploy + decommission) remains. The roadmap passed a dual
-adversarial review (codex + vibe); Phase 0 reader convergence pinned `mzpeakts@4067f84`
-(aux-arrays + Numpress Linear), tracked upstream as
-[HUPO-PSI/mzpeakts#1](https://github.com/HUPO-PSI/mzpeakts/pull/1).
+**Updated 2026-11-27.**
 
----
+## 1. Goal right now
 
-## 1. What this is, in one paragraph
+v0.9.10: conformance fixes after checking v0.9.9 against the mzPeak specification (d62f97c),
+mzdata (1c03a6f) and the reference implementation HUPO-PSI/mzPeak (d094bc2). v0.9.9 could not
+open ANY file from the current reference writer (array index "index" entry). Fixes are
+COMMITTED, pushed and tagged v0.9.10 (2026-11-27); GitHub release left as CI draft (not published): see CHANGELOG.md [0.9.10]. Reports: scratchpad/upstream/report-*.md.
 
-Two browser apps already share a vendored reader (`mzpeakts`), value-equal design
-tokens, and a generic explorer surface. They diverged on the **data engine**
-(mzPeakIV = Web Worker owning reader+compute; mzPeakExplorer = main-thread reader
-+ scheduler + LRU cache) and the **vendored reader version**. The merged app keeps
-the general explorer always-on and activates the imaging visualization layer only
-for imaging files. The payoff is paying mzPeak's format-instability tax **once**
-instead of twice. The hard part is welding the two data engines into one — which
-is why the roadmap is **contracts-first**.
+## 2. State
 
-## 2. Read order (30-minute orientation)
+| | |
+|---|---|
+| Viewer | `main` @ `18a8575` (v0.9.9) + UNCOMMITTED v0.9.10 work: vendor/mzpeakts (merge of upstream 24037d9 + inferBufferFormat/accession/FileMetadata fixes, uncommitted in the submodule), packages/core (scanCoords, stats, browse, chrom, wavelength), new fixtures ref-*.mzpeak, tests reference-writer.golden + specGeometry. tauri.conf.json still 0.9.9 (bump before tagging). |
+| Tests now | typecheck clean; core 311 pass + 10 known failures (legacy imaging fixture); contracts 69, ui-kit 18, app 65; mzpeakts 33; e2e 12 pass + 16 known. Corpus sweep re-running (scratchpad/compat/v10). |
+| Web | GitHub Pages 0.9.9; mzpeak.org/view 0.9.7. |
+| Toolchain | TS 7, Vitest 5, Vite 8.3; parquet-wasm = mzpeakts' custom 0.7.1; `resolve.dedupe` required. |
+| Corpus | `~/Claude/mzpeak-example-data/data`, 200 files, all mzpeak-convert 0.17.2. |
 
-1. **`HANDOFF.md`** (this file) — the map.
-2. **`.planning/PROJECT.md`** — what the product is + target architecture.
-3. **`.planning/ROADMAP.md`** — the 7 phases (0→6), goals + success criteria.
-4. **`.planning/research/MERGE-ROADMAP.md`** — the full design + the v1→v2
-   adversarial-review changelog (why the plan is shaped this way).
-5. **`.planning/REQUIREMENTS.md`** — requirement IDs (RDR/CTR/KIT/ENG/NAV/URL/DEP)
-   mapped to phases.
-6. **`.planning/research/SOURCE-ARCHITECTURE.md`** — how the two source apps are
-   built (what you're merging).
-7. **`.planning/PROC-01.md`** — the adversarial-review process every phase follows.
-8. **`.planning/STACK.md`** — the validated tech stack + versions + what NOT to use.
-9. **`.planning/BACKLOG.md`** — consolidated backlog (merge items + both inherited).
+## 3. Running jobs
 
-## 3. Repository map
+Corpus sweep (background): output `scratchpad/compat/v10/sweep.jsonl`; expect 200/200 ok and the
+strict probe check (point count + m/z range vs archive metadata) 168/168. Corpus server on :8903.
 
-```
-HANDOFF.md                     ← you are here
-README.md                      public-facing summary
-CLAUDE.md                      agent operating rules (push policy, PROC-01, stack, GSD)
-tools/codex_review.sh          PROC-01 codex review harness (round1/round2)
-.planning/
-  PROJECT.md                   product + target architecture
-  ROADMAP.md                   7 phases, goals, success criteria, dependency order
-  REQUIREMENTS.md              requirement IDs → phases
-  STATE.md                     GSD milestone state (status, position, next actions)
-  STACK.md                     validated tech stack + versions + anti-patterns
-  PROC-01.md                   adversarial-review process (codex + vibe)
-  BACKLOG.md                   consolidated backlog (merge + inherited)
-  config.json                  GSD configuration
-  phases/00..06/PHASE.md       per-phase briefs (ready for /gsd:plan-phase NN)
-  research/
-    MERGE-ROADMAP.md           the synthesized v2 design (authoritative rationale)
-    SOURCE-ARCHITECTURE.md     architecture maps of both source apps + reader diff
-    ADVERSARIAL-REVIEW-codex-v1.md   raw codex review of the roadmap (REJECT→fixed)
-    ADVERSARIAL-REVIEW-vibe-v1.md    raw vibe review of the roadmap (REJECT→fixed)
-    source-backlogs/
-      mzPeakIV-BACKLOG.md            verbatim copy (provenance)
-      mzPeakExplorer-future-work.md  extracted future-work notes (provenance)
+## 4. Decisions waiting on the user
+
+1. Deploy 0.9.9 to mzpeak.org/view? (not asked yet; user only asked for release)
+2. Publish the v0.9.10 GitHub release (draft from CI) and/or deploy to mzpeak.org/view? (not yet asked)
+3. Open/retarget upstream PRs (public, in the user's name — always ask): mzpeakts PRs #1–#3 (#1 partly superseded by upstream's Numpress fix; SLOF/PIC still ours), grid `chunk_end` guard, PRs for vendored fixes.
+4. Converter handoff (`~/Claude/mzPeak/output/converter-handoff-2026-10-04/HANDOFF-converter-sonar-grid-arrays.md`): SONAR quadrupole arrays null in `--tof-grid`; status unknown.
+
+## 5. Next three steps
+
+1. Collect the three reports; merge into one mismatch table for the user (severity: breaks
+   reading / wrong values / cosmetic / not yet relevant). Checklist covered: archive + index
+   (checksums, data_kind spellings), array index fields (new "index"), chunk encodings + grid
+   models (MS:9999001/2 placeholders vs real terms, parameter order, chunk_end), Numpress,
+   profile/centroid via number_of_data_points/number_of_peaks, metadata column names, **time
+   units (viewer assumes `time` = minutes ×60)**, placeholder chromatogram, imaging profile
+   (affine convention image_px→ms_px, 0-based image centres → 1-based MS centres;
+   registration_quality assumed_full_extent / teach_points; pixel_size_source), ion mobility.
+2. Propose fixes; implement only after the user agrees. Re-run gates: `npm run typecheck`,
+   `npx vitest run packages --exclude '**/corpus/**'`, corpus sweep (below), e2e on a scratch build.
+3. If upstream mzpeakts is merged: rebuild it (`cd vendor/mzpeakts/lib && npm ci && npm run build`)
+   and re-run grid/numpress goldens + full corpus sweep.
+
+## 6. How to run things
+
+```bash
+# corpus server + sweep (writes sweep.jsonl to CORPUS_OUT)
+cd ~/Claude/mzpeak-example-data/data && npx -y http-server . -p 8903 --cors -s   # background
+cd packages/core && CORPUS_URL=http://127.0.0.1:8903 CORPUS_DIR=$HOME/Claude/mzpeak-example-data/data \
+  CORPUS_OUT=<dir> SWEEP_TIMEOUT_MS=180000 npx vitest run --config corpus/vitest.corpus.config.ts corpus/corpus-sweep.test.ts
+# grid twin A/B: GRID_A=<url> GRID_B=<url> npx vitest run --config corpus/vitest.corpus.config.ts corpus/grid-ab.test.ts
+# e2e against a scratch build (never build into app/dist):
+cd app && env -u VITE_BASE npx vite build --outDir <scratch>/dist-test   # then playwright with a temp config on :4174
+# dev preview: .claude/launch.json "app" (port 5173)
 ```
 
-## 4. How to build it (the GSD workflow)
+## 7. Rules that matter
 
-This project uses **GSD** (Get Stuff Done) — planning artifacts live in `.planning/`,
-and each phase is planned then executed through GSD commands.
+- Push ONLY to `okohlbacher/mzpeakviewer` (viewer) and `okohlbacher/mzpeakts` (submodule);
+  anything else needs an explicit interactive "yes". Commit/push only when asked.
+- Release = commit, push, tag (`git describe` == `app/src-tauri/tauri.conf.json` version — bump
+  it before tagging), wait for `desktop.yml`, verify the DMG (codesign/spctl/stapler), then
+  `gh release edit vX --draft=false`. CHANGELOG.md entry per release.
+- Commit footer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Don't use the computer (screen control) for validation; use the Browser pane / tests.
+- mzPeak spec is unstable: version-detect, fail loud, degrade gracefully.
 
-```
-Phase 0  Reader convergence        ✅ pinned mzpeakts@4067f84 (aux-arrays + Numpress)
-   │
-Phase 1  Unified Contracts ◀ KEYSTONE — nothing migrates before this
-   │      protocol + store + capability model + URL grammar, as types/spec/tests
-   ├── Phase 2  Shared ui-kit       (tokens + presentational components)
-   └── Phase 3  Engine migration    (the hard phase; one worker; parity tests)
-   │
-Phase 4  Unified shell + sidebar    (capability-gated nav; lazy MSI chunk; a11y)
-Phase 5  URL resolver + link stability
-Phase 6  Safety harness + single deploy + decommission
-```
+## 8. Files and hosts
 
-Per phase:
-1. `/gsd:plan-phase NN` — generate executable plans under `.planning/phases/NN/`.
-2. **PROC-01 round1** — adversarial review of the plan (`bash tools/codex_review.sh round1 NN`); operator adjudicates a non-`accept` verdict.
-3. `/gsd:execute-phase NN` — implement, atomic commits.
-4. **PROC-01 round2** — adversarial review of the diff (`bash tools/codex_review.sh round2 NN --sha <phase_start_sha>`); copy the verdict into the phase commit footer.
-
-**The one rule that must not be broken:** Phase 1 (contracts) precedes any engine
-or shell migration. The original plan tried to migrate the engine first and was
-rejected by both reviewers for a circular dependency. See MERGE-ROADMAP.md §0.
-
-## 5. Decision log (operator decisions on record)
-
-| Decision | Choice | Note |
-|---|---|---|
-| Go/no-go on the merge | **Go** | operator, 2026-06-12 |
-| Repo home | **Fresh monorepo `mzpeakviewer`** | this repo |
-| Harness method | **Scaffold GSD phases directly from v2** | (vs running /gsd:new-milestone) |
-| App URL | keep **`/view/`** unified + `/IV/` redirect shim | best link stability (recommended; confirm at Phase 5/6) |
-| Workspace tool | **npm workspaces** | recommended; confirm at Phase 2 |
-| mzpeakts post-merge | **single git submodule** | recommended |
-| UI base | **mzPeakExplorer** | broader generic surface + resolver |
-| Engine base | **mzPeakIV's worker** | imaging compute needs it |
-
-**Still open (non-blocking):** whether to move the source apps into this repo now
-or after Phase 1; whether the deep-link extras (`ch=`/`roi=`/`px=`) are Phase 7 or
-backlog. See MERGE-ROADMAP.md §5.
-
-## 6. Source projects (provenance)
-
-| | Path | Role in the merge |
-|---|---|---|
-| mzPeakIV | `~/Claude/mzPeakIV` | imaging engine + Web Worker; UI views: ion image, optical, overlay, grid; the file→ion-image→pixel→spectrum loop |
-| mzPeakExplorer | `~/Claude/mzPeakExplorer` | UI base + deep-link resolver + scheduler/cache + SDRF/ISA study metadata; 5 tabs |
-| mzpeakts (reader) | submodule / in-tree in each | vendored Parquet+Arrow+ZIP reader; converging in Phase 0 |
-
-Architecture detail for both is in `research/SOURCE-ARCHITECTURE.md`. These repos
-remain authoritative until Phase 6 decommission; **do not push merge work to either
-source remote.**
-
-## 7. Reader convergence status (Phase 0)
-
-The two apps vendor `mzpeakts` differently: mzPeakIV pins upstream `b826397`
-(aux-arrays) as a **submodule**; mzPeakExplorer carries an **in-tree** copy of
-`a87abe3` + a local Numpress-Linear fix. That fix is upstreamed as
-[HUPO-PSI/mzpeakts#1](https://github.com/HUPO-PSI/mzpeakts/pull/1). Phase 0
-converges both to one commit (aux-arrays **and** Numpress Linear) via a single
-submodule. Until merged, Phase 0 can pin the fork commit as a fallback.
-
-## 8. Push / remote policy (HARD RULE — repeated from CLAUDE.md)
-
-The sole authorized push target is **`github.com/okohlbacher/mzpeakviewer`** (this
-repo's `origin`). Never push to any other remote (fork/mirror/other org) without an
-explicit operator "yes" naming the exact target. Source repos keep their own
-single-remote policies.
+- Viewer engine: `packages/core/src/engine/{open,spectrum,chrom,optical,structure,store}.ts`,
+  `packages/core/src/reader/{grid,scanCoords}.ts`, `reader/explorer/{summary,browse,timeAxis,cv}.ts`.
+- App views: `app/src/views/{Summary,Imaging,Chromatograms,Spectra,Structure}.tsx`.
+- Reader: `vendor/mzpeakts/lib/src/{data,grid,array_index,store,metadata,numpress}.ts`.
+- Converter: `~/Claude/mzPeak/mzPeakConverter` (okohlbacher/mzPeakConverter; BACKLOG.md,
+  vendor-audit in `~/Claude/mzPeak/output/vendor-audit-2026-09-23/`, unsent message to Joshua Klein there).
+- Signing secrets: `tools/set-apple-secrets.sh` (vault `~/Documents/Admin/Software Signing`).
+- Hosts: GitHub only (Pages + Actions); mzpeak.org via the user's deploy script.

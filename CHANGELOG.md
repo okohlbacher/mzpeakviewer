@@ -3,6 +3,35 @@
 All notable changes to mzPeakViewer are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.9.10] — 2026-11-27
+
+### Fixed
+
+- **Files written to the current mzPeak specification open again.** Every array index now
+  starts with a `buffer_format: "index"` entry (spec `schema/array_index.json`; reference writer
+  since 2026-10-24); v0.9.9 refused every such file ("index is not a recognized buffer format").
+  Vendored mzpeakts merged with upstream `24037d9`, plus the layout inference skipping the entry.
+- **m/z spacing model** `polynomial_delta_coordinate_interpolation` (MS:1003821): null m/z are
+  filled again (found by name and, as the spec asks, by accession via the column mapping);
+  before, profile points around gaps were dropped.
+- **File-level metadata from `mzpeak_index.json`** (the spec's only place for it now), falling
+  back per block to the Parquet key-value store; a block that doesn't parse is left empty.
+- **Imaging geometry from `scan_settings_list`** (IMS:1000042/43 extent, IMS:1000046/47 pixel
+  size), as the spec and the reference writer store it; spec-named `position_x`/`position_y`
+  columns are recognised.
+- **Stored chromatogram time units** come from the array index (minutes, seconds,
+  milliseconds) instead of always assuming minutes.
+- **Chromatogram type** read from the MS:1000626 parameter value (reference writer) and the flat
+  `chromatogram_type` column — the TIC was unlabelled on such files.
+- Wavelength unit MS:1000814 is counts per second, not absorbance; the index array (MS:1003870)
+  is no longer listed as an array encoding.
+
+### Tests
+
+- `reference-writer.golden.test.ts`: the reference implementation's own sample files
+  (`ref-*.mzpeak`, HUPO-PSI/mzPeak d094bc2) open and decode; spacing-model fill, index metadata,
+  chromatogram type. `specGeometry.test.ts`: scan_settings_list geometry, chromatogram units.
+
 ## [0.9.9] — 2026-10-12
 
 ### Fixed
